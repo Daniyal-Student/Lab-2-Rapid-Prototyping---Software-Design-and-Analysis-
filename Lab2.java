@@ -43,6 +43,26 @@ public class Lab2 {
         }
     }
 
+    //Catalog item for Lab 2 requirements
+    static class CatalogItem {
+        String id;
+        String name;
+        String description;
+        String category;
+
+        CatalogItem(String id, String name, String description, String category) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.category = category;
+        }
+
+        @Override
+        public String toString() {
+            return id + " | " + name + " | " + category;
+        }
+    }
+
     private final JFrame frame;
     private final JTextPane editorPane;
     private final DefaultListModel<Comment> commentsModel;
@@ -52,6 +72,10 @@ public class Lab2 {
     //Account management
     private final Map<String, UserAccount> accounts = new HashMap<>();
     private UserAccount currentUser = null;
+    
+    //Catalog management (Lab 2 requirement)
+    private final List<CatalogItem> catalogItems = new ArrayList<>();
+    private static final String CATALOG_FILE = "catalog.csv";
     private JTextField docField;
     private JButton joinButton;
     private JButton createDocButton;
@@ -402,6 +426,12 @@ public class Lab2 {
         toolbar.add(viewBtn);
         toolbar.add(sizeBtn);
         toolbar.add(fontBtn);
+        toolbar.addSeparator();
+        
+        //Catalog Manager button (Lab 2 requirement)
+        JButton catalogBtn = new JButton("Catalog Manager");
+        catalogBtn.addActionListener(e -> openCatalogManager());
+        toolbar.add(catalogBtn);
 
         return toolbar;
     }
@@ -500,11 +530,236 @@ public class Lab2 {
         }
     }
 
+    
+    
+    private void loadCatalogFromCSV() {
+        catalogItems.clear();
+        try {
+            java.io.File file = new java.io.File(CATALOG_FILE);
+            if (!file.exists()) {
+                //Create default catalog file
+                createDefaultCatalog();
+                return;
+            }
+            
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file));
+            String line;
+            boolean firstLine = true;
+            while ((line = reader.readLine()) != null) {
+                if (firstLine) {
+                    firstLine = false;
+                    continue; //Skip header
+                }
+                String[] parts = line.split(",");
+                if (parts.length >= 4) {
+                    catalogItems.add(new CatalogItem(
+                        parts[0].replace("\"", "").trim(),
+                        parts[1].replace("\"", "").trim(),
+                        parts[2].replace("\"", "").trim(),
+                        parts[3].replace("\"", "").trim()
+                    ));
+                }
+            }
+            reader.close();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+    
+    private void createDefaultCatalog() {
+        catalogItems.add(new CatalogItem("1", "Laptop", "High-performance laptop", "Electronics"));
+        catalogItems.add(new CatalogItem("2", "Mouse", "Wireless optical mouse", "Electronics"));
+        catalogItems.add(new CatalogItem("3", "Desk", "Standing desk", "Furniture"));
+        saveCatalogToCSV();
+    }
+    
+    private void saveCatalogToCSV() {
+        try {
+            FileWriter writer = new FileWriter(CATALOG_FILE);
+            writer.write("ID,Name,Description,Category\n");
+            for (CatalogItem item : catalogItems) {
+                writer.write(String.format("\"%s\",\"%s\",\"%s\",\"%s\"\n",
+                    item.id, item.name, item.description, item.category));
+            }
+            writer.close();
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(frame, "Error saving catalog: " + e.getMessage());
+        }
+    }
+    
+    private void openCatalogManager() {
+        loadCatalogFromCSV();
+        
+        JDialog catalogDialog = new JDialog(frame, "Catalog Management System", false);
+        catalogDialog.setSize(800, 500);
+        catalogDialog.setLocationRelativeTo(frame);
+        
+        DefaultListModel<CatalogItem> catalogModel = new DefaultListModel<>();
+        for (CatalogItem item : catalogItems) {
+            catalogModel.addElement(item);
+        }
+        
+        JList<CatalogItem> catalogList = new JList<>(catalogModel);
+        catalogList.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        JScrollPane scrollPane = new JScrollPane(catalogList);
+        
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        
+        JButton viewBtn = new JButton("View Details");
+        JButton addBtn = new JButton("Add Item");
+        JButton editBtn = new JButton("Edit Item");
+        JButton deleteBtn = new JButton("Delete Item");
+        JButton refreshBtn = new JButton("Refresh from CSV");
+        
+        viewBtn.addActionListener(e -> {
+            CatalogItem selected = catalogList.getSelectedValue();
+            if (selected != null) {
+                JOptionPane.showMessageDialog(catalogDialog,
+                    "ID: " + selected.id + "\n" +
+                    "Name: " + selected.name + "\n" +
+                    "Description: " + selected.description + "\n" +
+                    "Category: " + selected.category,
+                    "Item Details", JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                JOptionPane.showMessageDialog(catalogDialog, "Please select an item first.");
+            }
+        });
+        
+        addBtn.addActionListener(e -> {
+            JTextField idField = new JTextField();
+            JTextField nameField = new JTextField();
+            JTextField descField = new JTextField();
+            JTextField categoryField = new JTextField();
+            
+            Object[] message = {
+                "ID:", idField,
+                "Name:", nameField,
+                "Description:", descField,
+                "Category:", categoryField
+            };
+            
+            int option = JOptionPane.showConfirmDialog(catalogDialog, message, "Add New Item", JOptionPane.OK_CANCEL_OPTION);
+            if (option == JOptionPane.OK_OPTION) {
+                String id = idField.getText().trim();
+                String name = nameField.getText().trim();
+                String desc = descField.getText().trim();
+                String category = categoryField.getText().trim();
+                
+                if (id.isEmpty() || name.isEmpty() || desc.isEmpty() || category.isEmpty()) {
+                    JOptionPane.showMessageDialog(catalogDialog, "All fields are required!");
+                    return;
+                }
+                
+                CatalogItem newItem = new CatalogItem(id, name, desc, category);
+                catalogItems.add(newItem);
+                catalogModel.addElement(newItem);
+                saveCatalogToCSV();
+                JOptionPane.showMessageDialog(catalogDialog, "Item added successfully!");
+            }
+        });
+        
+        editBtn.addActionListener(e -> {
+            CatalogItem selected = catalogList.getSelectedValue();
+            if (selected == null) {
+                JOptionPane.showMessageDialog(catalogDialog, "Please select an item first.");
+                return;
+            }
+            
+            JTextField nameField = new JTextField(selected.name);
+            JTextField descField = new JTextField(selected.description);
+            JTextField categoryField = new JTextField(selected.category);
+            
+            Object[] message = {
+                "ID: " + selected.id + " (cannot change)",
+                "Name:", nameField,
+                "Description:", descField,
+                "Category:", categoryField
+            };
+            
+            int option = JOptionPane.showConfirmDialog(catalogDialog, message, "Edit Item", JOptionPane.OK_CANCEL_OPTION);
+            if (option == JOptionPane.OK_OPTION) {
+                String name = nameField.getText().trim();
+                String desc = descField.getText().trim();
+                String category = categoryField.getText().trim();
+                
+                if (name.isEmpty() || desc.isEmpty() || category.isEmpty()) {
+                    JOptionPane.showMessageDialog(catalogDialog, "All fields are required!");
+                    return;
+                }
+                
+                selected.name = name;
+                selected.description = desc;
+                selected.category = category;
+                catalogList.repaint();
+                saveCatalogToCSV();
+                JOptionPane.showMessageDialog(catalogDialog, "Item updated successfully!");
+            }
+        });
+        
+        deleteBtn.addActionListener(e -> {
+            CatalogItem selected = catalogList.getSelectedValue();
+            if (selected == null) {
+                JOptionPane.showMessageDialog(catalogDialog, "Please select an item first.");
+                return;
+            }
+            
+            int confirm = JOptionPane.showConfirmDialog(catalogDialog,
+                "Delete item: " + selected.name + "?",
+                "Confirm Delete", JOptionPane.YES_NO_OPTION);
+            
+            if (confirm == JOptionPane.YES_OPTION) {
+                catalogItems.remove(selected);
+                catalogModel.removeElement(selected);
+                saveCatalogToCSV();
+                JOptionPane.showMessageDialog(catalogDialog, "Item deleted successfully!");
+            }
+        });
+        
+        refreshBtn.addActionListener(e -> {
+            loadCatalogFromCSV();
+            catalogModel.clear();
+            for (CatalogItem item : catalogItems) {
+                catalogModel.addElement(item);
+            }
+            JOptionPane.showMessageDialog(catalogDialog, "Catalog refreshed from CSV file!");
+        });
+        
+        buttonPanel.add(viewBtn);
+        buttonPanel.add(addBtn);
+        buttonPanel.add(editBtn);
+        buttonPanel.add(deleteBtn);
+        buttonPanel.add(refreshBtn);
+        
+        catalogDialog.setLayout(new BorderLayout());
+        catalogDialog.add(new JLabel("Catalog Items (Double-click to view, or use buttons below)", JLabel.CENTER), BorderLayout.NORTH);
+        catalogDialog.add(scrollPane, BorderLayout.CENTER);
+        catalogDialog.add(buttonPanel, BorderLayout.SOUTH);
+        
+        catalogList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    CatalogItem selected = catalogList.getSelectedValue();
+                    if (selected != null) {
+                        JOptionPane.showMessageDialog(catalogDialog,
+                            "ID: " + selected.id + "\n" +
+                            "Name: " + selected.name + "\n" +
+                            "Description: " + selected.description + "\n" +
+                            "Category: " + selected.category,
+                            "Item Details", JOptionPane.INFORMATION_MESSAGE);
+                    }
+                }
+            }
+        });
+        
+        catalogDialog.setVisible(true);
+    }
+
     public void show() {
         frame.setVisible(true);
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new lab02().show());
+        SwingUtilities.invokeLater(() -> new Lab2().show());
     }
 }
